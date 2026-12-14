@@ -161,7 +161,12 @@ pub fn list_item_track(item: &Value) -> Option<Track> {
         .as_deref()
         .and_then(parse_clock);
     let unavailable = renderer.str_at(&["musicItemRendererDisplayPolicy"]) == Some(GREY_OUT);
-    let kind = track_kind(first, album.is_some());
+    // an uploaded album says nothing about whether the row is a catalogue song
+    let catalogue_album = album
+        .as_ref()
+        .and_then(|album| album.id.as_deref())
+        .is_some_and(|id| !id.starts_with(UPLOADED_ALBUM));
+    let kind = track_kind(first, catalogue_album);
     Some(Track {
         available: video_id.is_some() && !unavailable,
         video_id,
@@ -590,7 +595,8 @@ mod tests {
     }
 
     /// An upload names its private artist and album in their own columns. The album keeps its
-    /// private id, and the artist's private id is not taken for the album.
+    /// private id, the artist's private id is not taken for the album, and a row without a
+    /// `musicVideoType` stays a video, since the uploaded album is no sign of a catalogue song.
     #[test]
     fn list_item_keeps_an_uploaded_album() {
         let item = json!({
@@ -621,6 +627,8 @@ mod tests {
             Some("FEmusic_library_privately_owned_release_detailv_r1")
         );
         assert_eq!(track.artists[0].name, "Me");
+        // with no musicVideoType, only a catalogue album would make the row a song
+        assert_eq!(track.kind, TrackKind::Video);
     }
 
     #[test]
