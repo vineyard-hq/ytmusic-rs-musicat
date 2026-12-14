@@ -455,11 +455,11 @@ async fn run_suite(api: &YtMusic) {
     ));
     pause().await;
 
-    if let Ok(playlist_id) = api.create_playlist("sonora test suite").await {
+    if let Ok(playlist_id) = api.create_playlist("musicat test suite").await {
         results.push(("playlist create", format!("OK {playlist_id}")));
         pause().await;
         let rename = api
-            .rename_playlist(&playlist_id, "sonora test renamed")
+            .rename_playlist(&playlist_id, "musicat test renamed")
             .await;
         results.push(("playlist rename", verdict(rename.as_ref().map(|_| 0))));
         pause().await;
