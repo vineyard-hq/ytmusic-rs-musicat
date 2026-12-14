@@ -5,6 +5,8 @@ use crate::nav::{Nav as _, find_all};
 use crate::util::{parse_clock, parse_year};
 
 pub const EXPLICIT_BADGE: &str = "MUSIC_EXPLICIT_BADGE";
+/// The browse id prefix of an album the listener uploaded.
+const UPLOADED_ALBUM: &str = "FEmusic_library_privately_owned_release";
 const GREY_OUT: &str = "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT";
 const ALBUM_PAGE: &str = "MUSIC_PAGE_TYPE_ALBUM";
 const PLAYLIST_PAGE: &str = "MUSIC_PAGE_TYPE_PLAYLIST";
@@ -54,10 +56,12 @@ pub fn artist_runs(runs: &[Value]) -> Vec<ArtistRef> {
         .collect()
 }
 
+/// The first run that links to an album: a catalogue album, or one of the listener's uploaded
+/// albums, which YouTube Music browses under a privately owned release id.
 fn album_run(runs: &[Value]) -> Option<AlbumRef> {
     runs.iter().find_map(|run| {
         let id = run_browse_id(run)?;
-        id.starts_with("MPR").then(|| AlbumRef {
+        (id.starts_with("MPR") || id.starts_with(UPLOADED_ALBUM)).then(|| AlbumRef {
             name: run.str_at(&["text"]).unwrap_or_default().to_string(),
             id: Some(id.to_string()),
         })
@@ -583,6 +587,40 @@ mod tests {
         assert!(track.explicit);
         assert!(track.available);
         assert_eq!(track.set_video_id.as_deref(), Some("set1"));
+    }
+
+    /// An upload names its private artist and album in their own columns. The album keeps its
+    /// private id, and the artist's private id is not taken for the album.
+    #[test]
+    fn list_item_keeps_an_uploaded_album() {
+        let item = json!({
+            "musicResponsiveListItemRenderer": {
+                "playlistItemData": { "videoId": "up1" },
+                "flexColumns": [
+                    { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                        { "text": "Home Demo" }
+                    ] } } },
+                    { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                        { "text": "Me", "navigationEndpoint": { "browseEndpoint": {
+                            "browseId": "FEmusic_library_privately_owned_artist_detailv_a1"
+                        } } }
+                    ] } } },
+                    { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                        { "text": "Tapes", "navigationEndpoint": { "browseEndpoint": {
+                            "browseId": "FEmusic_library_privately_owned_release_detailv_r1"
+                        } } }
+                    ] } } }
+                ]
+            }
+        });
+        let track = list_item_track(&item).unwrap();
+        let album = track.album.unwrap();
+        assert_eq!(album.name, "Tapes");
+        assert_eq!(
+            album.id.as_deref(),
+            Some("FEmusic_library_privately_owned_release_detailv_r1")
+        );
+        assert_eq!(track.artists[0].name, "Me");
     }
 
     #[test]
